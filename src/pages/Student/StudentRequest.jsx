@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { toast } from 'react-toastify';
-import { FileUp, Send, Clock, CheckCircle, XCircle } from 'lucide-react';
+import { Send, Clock, CheckCircle, XCircle, Loader } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useDatabase } from '../../context/DatabaseContext';
+import { sendEmailNotification } from '../../firebase/emailService';
 
 export default function StudentRequest() {
   const { currentUser } = useAuth();
@@ -12,19 +13,29 @@ export default function StudentRequest() {
   const [formData, setFormData] = useState({ subject: '', reason: '', type: 'medical', dates: '' });
   const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
-    setTimeout(() => {
-      addLeaveRequest({
+    try {
+      await addLeaveRequest({
         studentUid: currentUser.uid,
         studentName: currentUser.name,
         ...formData
       });
-      setSubmitting(false);
-      toast.success("Leave Request Submitted! Waiting for teacher approval.");
+      
+      await sendEmailNotification(
+        'faculty@edusentinel.edu',
+        `New Leave Request: ${currentUser.name}`,
+        `A new ${formData.type} leave request from ${currentUser.name} for dates: ${formData.dates}.\n\nSubject: ${formData.subject}\nReason: ${formData.reason}`
+      );
+
+      toast.success("Leave request submitted!");
       setFormData({ subject: '', reason: '', type: 'medical', dates: '' });
-    }, 800);
+    } catch (err) {
+      toast.error("Failed to submit request");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -62,7 +73,7 @@ export default function StudentRequest() {
           </div>
 
           <button type="submit" className="btn btn-primary" disabled={submitting} style={{ padding: '14px', fontSize: '1rem' }}>
-            {submitting ? 'Submitting...' : <><Send size={18} /> Submit Request</>}
+            {submitting ? <><Loader size={18} className="spin" /> Submitting...</> : <><Send size={18} /> Submit Request</>}
           </button>
         </form>
       </div>
@@ -70,7 +81,7 @@ export default function StudentRequest() {
       <div style={{ marginTop: '32px' }}>
         <h3>My Request History</h3>
         <div style={{ marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          {myRequests.map((req, i) => (
+          {myRequests.map((req) => (
             <div key={req.id} className="card" style={{ padding: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <h4 style={{ margin: 0 }}>{req.subject} ({req.type})</h4>
@@ -84,11 +95,11 @@ export default function StudentRequest() {
                 {req.status === 'approved' && <CheckCircle size={16} />}
                 {req.status === 'rejected' && <XCircle size={16} />}
                 {req.status === 'pending' && <Clock size={16} />} 
-                {req.status.toUpperCase()}
+                {req.status?.toUpperCase()}
               </div>
             </div>
           ))}
-          {myRequests.length === 0 && <p style={{ color: 'var(--text-secondary)' }}>You haven't submitted any leave requests yet.</p>}
+          {myRequests.length === 0 && <p style={{ color: 'var(--text-secondary)' }}>No leave requests submitted yet.</p>}
         </div>
       </div>
     </div>

@@ -1,4 +1,13 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { auth, db } from '../firebase/config';
+import {
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged,
+  GoogleAuthProvider,
+  signInWithPopup,
+} from 'firebase/auth';
+import { doc, getDoc, setDoc, serverTimestamp, collection, query, where, getDocs } from 'firebase/firestore';
 
 const AuthContext = createContext();
 export const useAuth = () => useContext(AuthContext);
@@ -7,43 +16,120 @@ export const AuthProvider = ({ children }) => {
   const [currentUser, setCurrentUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  // Sync user profile from Firestore based on Auth user
+  const syncProfile = async (firebaseUser) => {
+    if (!firebaseUser) return null;
+
+    try {
+      const email = firebaseUser.email;
+      
+      // 1. Try UID based lookup first (most efficient)
+      const uidRef = doc(db, 'users', firebaseUser.uid);
+      const uidSnap = await getDoc(uidRef);
+
+      if (uidSnap.exists()) {
+        return { uid: firebaseUser.uid, ...uidSnap.data() };
+      }
+
+      // 2. Try Email based lookup (for pre-registered users)
+      const usersRef = collection(db, 'users');
+      const q = query(usersRef, where('email', '==', email));
+      const querySnap = await getDocs(q);
+
+      let userData;
+      if (!querySnap.empty) {
+        // Adopt the first matching email doc
+        const existingData = querySnap.docs[0].data();
+        userData = { 
+            ...existingData, 
+            uid: firebaseUser.uid,
+            lastLogin: serverTimestamp(),
+            isNewlyMigrated: true 
+        };
+        // Save using real UID and link it
+        await setDoc(uidRef, userData, { merge: true });
+        return userData;
+      }
+
+      // 3. System Admin bootstrap
+      if (email === 'admin@gmail.com') {
+        userData = {
+          uid: firebaseUser.uid,
+          email: 'admin@gmail.com',
+          name: 'System Administrator',
+          role: 'admin',
+          department: 'Administration',
+          createdAt: serverTimestamp()
+        };
+        await setDoc(uidRef, userData, { merge: true });
+        return userData;
+      }
+
+      // 4. Fallback for new un-registered students
+      userData = {
+        uid: firebaseUser.uid,
+        email: email,
+        name: firebaseUser.displayName || email.split('@')[0],
+        role: 'student',
+        createdAt: serverTimestamp()
+      };
+      await setDoc(uidRef, userData, { merge: true });
+      return userData;
+
+    } catch (error) {
+      console.error('Critical Profile Sync Error:', error);
+      return null;
+    }
+  };
+
   useEffect(() => {
-    const savedUser = localStorage.getItem('eduUser');
-    if (savedUser) setCurrentUser(JSON.parse(savedUser));
-    setLoading(false);
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setLoading(true);
+      if (user) {
+        syncProfile(user).then(profile => {
+           setCurrentUser(profile);
+           setLoading(false);
+        }).catch(err => {
+           console.error("Sync failed:", err);
+           setCurrentUser(null);
+           setLoading(false);
+        });
+      } else {
+        setCurrentUser(null);
+        setLoading(false);
+      }
+    });
+
+    return unsubscribe;
   }, []);
 
-  const loginWithPasswordCheck = async (email, password) => {
-    const rawDb = localStorage.getItem('eduSentinel_DB');
-    const dbData = rawDb ? JSON.parse(rawDb) : { users: [] };
-    const user = dbData.users.find(u => u.email.toLowerCase() === email.toLowerCase());
-    
-    // Explicit condition for Admin as requested:
-    // Email: admin@gmail.com, Password: admin123
-    if (user && user.email === 'admin@gmail.com' && password !== 'admin123') {
-      throw new Error("Invalid admin credentials");
-    } else if (user && user.email !== 'admin@gmail.com' && user.password && password !== user.password) {
-      throw new Error("Invalid credentials");
-    } else if (user) {
-      return user; // MFA will happen before setCurrentUser is called
-    }
-    
-    throw new Error("Invalid credentials");
+  const loginWithPassword = (email, password) => {
+    return signInWithEmailAndPassword(auth, email, password);
   };
 
-  const finalizeLogin = (user) => {
-    setCurrentUser(user);
-    localStorage.setItem('eduUser', JSON.stringify(user));
+  const loginWithGoogle = async () => {
+    const provider = new GoogleAuthProvider();
+    // Hint for specific hosted domain if needed: provider.setCustomParameters({ hd: 'edu.com' });
+    return signInWithPopup(auth, provider);
   };
 
-  const logout = async () => {
-    setCurrentUser(null);
-    localStorage.removeItem('eduUser');
+  const logout = () => signOut(auth);
+
+  const addUserToRegistry = async (profileData) => {
+    // Admin creates a record with a clear ID or just adds to collection
+    // We add it to 'users' with a random ID or email-based ID. 
+    // The syncProfile logic will find it by email.
+    await setDoc(doc(collection(db, 'users')), {
+      ...profileData,
+      registeredBy: auth.currentUser?.email,
+      createdAt: serverTimestamp(),
+      isPreRegistered: true
+    });
   };
 
   return (
-    <AuthContext.Provider value={{ currentUser, loginWithPasswordCheck, finalizeLogin, logout, loading }}>
-      {!loading && children}
+    <AuthContext.Provider value={{ currentUser, loading, loginWithPassword, loginWithGoogle, logout, addUserToRegistry }}>
+      {children}
     </AuthContext.Provider>
   );
 };

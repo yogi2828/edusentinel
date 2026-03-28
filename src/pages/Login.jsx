@@ -2,93 +2,133 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { toast } from 'react-toastify';
-import { ShieldAlert } from 'lucide-react';
+import { Key, ShieldCheck, Lock } from 'lucide-react';
 import './Login.css';
 
 export default function Login() {
+  const [isAdminMode, setIsAdminMode] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [mfaCode, setMfaCode] = useState('');
-  const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
-  const [pendingUser, setPendingUser] = useState(null);
   
-  const { loginWithPasswordCheck, finalizeLogin } = useAuth();
+  const { loginWithPassword, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
 
-  const handleLoginSubmit = async (e) => {
+  const handleAdminLogin = async (e) => {
     e.preventDefault();
+    if (email !== 'admin@gmail.com' || password !== 'admin123') {
+      toast.error("Invalid Admin Credentials.");
+      return;
+    }
+
     setLoading(true);
     try {
-      const user = await loginWithPasswordCheck(email, password);
-      // Initiate MFA
-      setPendingUser(user);
-      setStep(2);
-      toast.info("Simulated 2FA MFA: Please enter the secure code (Demo use '123456')", { autoClose: 6000 });
+      await loginWithPassword(email, password);
+      toast.success("Welcome back, Administrator!");
+      navigate('/');
     } catch(err) {
-      toast.error(err.message || "Invalid credentials! Check your password.");
+      toast.error(err.message || "Admin login failed.");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleMfaSubmit = (e) => {
-    e.preventDefault();
+  const handleGoogleLogin = async () => {
     setLoading(true);
-    if (mfaCode === '123456') {
-      finalizeLogin(pendingUser);
-      toast.success("MFA verified successfully!");
+    try {
+      await loginWithGoogle();
+      toast.success("Successfully logged in with Google!");
       navigate('/');
-    } else {
-      toast.error("Incorrect MFA Code. Use 123456.");
+    } catch(err) {
+      toast.error(err.message || "Google sign-in failed.");
+    } finally {
       setLoading(false);
     }
   };
 
   return (
     <div className="login-container">
-      <div className="login-card animate-fade-in" style={{ padding: '40px' }}>
-        <div className="login-header">
+      <div className="login-card animate-fade-in">
+        <div className="login-brand">
+          <div className="brand-icon">
+            <ShieldCheck size={40} />
+          </div>
           <h1>EduSentinel</h1>
-          <p>Sign in to your ERP Dashboard</p>
+          <p>Production Grade College ERP</p>
         </div>
 
-        {step === 1 ? (
-          <form onSubmit={handleLoginSubmit} className="login-form" style={{ marginTop: '24px' }}>
-            <div className="input-group">
-              <label>Email</label>
-              <input type="email" placeholder="admin@gmail.com" required className="input-field" value={email} onChange={e => setEmail(e.target.value)} />
-            </div>
-            <div className="input-group">
-              <label>Password</label>
-              <input type="password" placeholder="admin123" required className="input-field" value={password} onChange={e => setPassword(e.target.value)} />
-            </div>
-            <button type="submit" className="btn btn-primary" disabled={loading} style={{ marginTop: '8px', padding: '12px' }}>
-              {loading ? 'Authenticating...' : 'Sign In'}
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={handleMfaSubmit} className="login-form" style={{ marginTop: '16px' }}>
-            <div style={{ textAlign: 'center', color: 'var(--warning)', margin: '16px 0' }}>
-              <ShieldAlert size={48} style={{ margin: '0 auto' }} />
-              <h3 style={{ marginTop: '8px', color: 'var(--text-primary)' }}>Multi-Factor Auth</h3>
-            </div>
-            <div className="input-group" style={{ textAlign: 'center' }}>
-              <label>Enter 6-digit Secure Code</label>
-              <input type="text" placeholder="1 2 3 4 5 6" required className="input-field" style={{ textAlign: 'center', fontSize: '1.5rem', letterSpacing: '4px' }} value={mfaCode} onChange={e => setMfaCode(e.target.value)} maxLength={6} />
-            </div>
-            <button type="submit" className="btn btn-primary" disabled={loading} style={{ marginTop: '8px', padding: '12px', background: 'var(--warning)', color: 'black' }}>
-              {loading ? 'Verifying...' : 'Verify Identity'}
-            </button>
-          </form>
-        )}
+        <div className="login-modes">
+          {!isAdminMode ? (
+            <div className="student-teacher-flow">
+              <p className="mode-description">
+                Secure access for Students and Faculty members.
+              </p>
+              
+              <button 
+                className="btn btn-google" 
+                onClick={handleGoogleLogin} 
+                disabled={loading}
+              >
+                <ShieldCheck size={20} />
+                <span>{loading ? 'Connecting...' : 'Continue with Google'}</span>
+              </button>
 
-        {step === 1 && (
-          <div style={{ textAlign: 'center', fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '24px'}}>
-            <p>Admin: admin@gmail.com | admin123</p>
-            <p>Faculty/Students: Log in using assigned Email / Password</p>
-          </div>
-        )}
+              <div className="divider">
+                <span>OR</span>
+              </div>
+
+              <button 
+                className="btn btn-link" 
+                onClick={() => setIsAdminMode(true)}
+              >
+                Access System Administration
+              </button>
+            </div>
+          ) : (
+            <div className="admin-flow">
+              <h3>Administrator Login</h3>
+              <form onSubmit={handleAdminLogin} className="login-form">
+                <div className="input-group">
+                  <label>Admin ID</label>
+                  <input 
+                    type="email" 
+                    placeholder="admin@gmail.com" 
+                    required 
+                    className="input-field" 
+                    value={email} 
+                    onChange={e => setEmail(e.target.value)} 
+                  />
+                </div>
+                <div className="input-group">
+                  <label>Encryption Key</label>
+                  <input 
+                    type="password" 
+                    placeholder="••••••••" 
+                    required 
+                    className="input-field" 
+                    value={password} 
+                    onChange={e => setPassword(e.target.value)} 
+                  />
+                </div>
+                <button type="submit" className="btn btn-primary" disabled={loading}>
+                  {loading ? 'Validating...' : 'Unlock Dashboard'}
+                </button>
+                <button 
+                  type="button" 
+                  className="btn btn-link" 
+                  onClick={() => setIsAdminMode(false)}
+                >
+                  Return to Member Access
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
+
+        <div className="login-footer">
+          <p>Managed by Institute IT Department</p>
+          <p className="v-tag">v2.0.0-PROD</p>
+        </div>
       </div>
     </div>
   );

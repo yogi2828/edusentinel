@@ -3,6 +3,7 @@ import { AlertTriangle, Mail, CheckCircle, Download } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useDatabase } from '../../context/DatabaseContext';
 import { useAuth } from '../../context/AuthContext';
+import { sendEmailNotification } from '../../firebase/emailService';
 
 export default function DefaultersList() {
   const { currentUser } = useAuth();
@@ -10,32 +11,40 @@ export default function DefaultersList() {
   
   const defaulters = getActiveDefaultersList(currentUser.role === 'teacher' ? currentUser.uid : null);
 
-  const handleWarning = () => {
-    if (defaulters.length === 0) return toast.error("Empty list. Nobody to warn.");
+  const handleWarning = async () => {
+    if (defaulters.length === 0) return toast.error("No defaulters to warn.");
     
-    // Natively broadcast secure push notifications strictly directly to the failed mapped user contexts!
-    defaulters.forEach(d => {
-      sendNotification(d.uid, 'Defaulter Alert Warning', `You have been added to the Official Defaulters List for ${d.subjectName}. Your verified attendance is definitively locked at ${d.percentage}%.`);
-    });
-    toast.success(`Warning Push Notifications successfully triggered directly to ${defaulters.length} students' dashboards!`);
+    try {
+      for (const d of defaulters) {
+        await sendNotification(d.uid, 'Defaulter Alert', `You are on the Defaulters List for ${d.subjectName}. Attendance: ${d.percentage}%.`);
+        if (d.email) {
+          await sendEmailNotification(
+            d.email,
+            'Urgent: Defaulter Alert',
+            `Dear ${d.name},\n\nYou are on the Defaulters List for ${d.subjectName} (attendance: ${d.percentage}%).\nPlease contact your faculty.\n\nEduSentinel System`
+          );
+        }
+      }
+      toast.success(`Warnings sent to ${defaulters.length} students!`);
+    } catch (err) {
+      toast.error("Failed to send some warnings");
+    }
   };
 
   const exportToCSV = () => {
-    if (defaulters.length === 0) return toast.error("No valid data to export.");
+    if (defaulters.length === 0) return toast.error("No data to export.");
     
-    // College Usage: Generate native CSV for Excel reports
     const headers = ["Student Name", "Roll Number", "Subject", "Total Classes", "Attended", "Percentage"];
     const rows = defaulters.map(d => [d.name, d.roll, d.subjectName, d.total, d.present, `${d.percentage}%`]);
     const csvContent = "data:text/csv;charset=utf-8," + [headers, ...rows].map(e => e.join(",")).join("\n");
     
-    const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
+    link.setAttribute("href", encodeURI(csvContent));
     link.setAttribute("download", `Defaulter_Report_${new Date().toISOString().split('T')[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    toast.success("CSV Report efficiently generated for printing.");
+    toast.success("CSV report exported.");
   };
 
   return (
@@ -43,7 +52,7 @@ export default function DefaultersList() {
       <div style={{ marginBottom: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <div>
           <h2>Defaulters Intelligence</h2>
-          <p style={{ color: 'var(--text-secondary)' }}>Dynamically computed list of students securely grouped below the threshold.</p>
+          <p style={{ color: 'var(--text-secondary)' }}>Students below the attendance threshold, computed in real-time from Firestore.</p>
         </div>
         <div style={{ display: 'flex', gap: '12px' }}>
           <button className="btn btn-secondary" onClick={exportToCSV}><Download size={18} /> Export CSV</button>
@@ -63,18 +72,18 @@ export default function DefaultersList() {
                   </div>
                   <div>
                     <h4 style={{ margin: 0, color: isSevere ? 'var(--danger)' : 'var(--warning)' }}>{student.name}</h4>
-                    <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Roll: {student.roll} • Subject: <b>{student.subjectName}</b> • Presences: {student.present}/{student.total}</span>
+                    <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Roll: {student.roll} • Subject: <b>{student.subjectName}</b> • {student.present}/{student.total}</span>
                   </div>
                 </div>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600, fontSize: '0.85rem', color: isSevere ? 'var(--danger)' : 'var(--warning)' }}>
-                  <AlertTriangle size={16} /> {isSevere ? 'Critical Status' : 'At Risk Status'}
+                  <AlertTriangle size={16} /> {isSevere ? 'Critical' : 'At Risk'}
                 </span>
               </div>
             );
           }) : (
             <div style={{ padding: '24px', textAlign: 'center', color: 'var(--success)', fontWeight: 600 }}>
               <CheckCircle size={40} style={{ margin: '0 auto 12px auto' }} />
-              <p>Excellent! Nobody is actively registered as a valid percentage defaulter right now.</p>
+              <p>No active defaulters. All students are above the threshold.</p>
             </div>
           )}
         </div>
