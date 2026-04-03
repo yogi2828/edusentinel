@@ -10,24 +10,24 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showPasswordLogin, setShowPasswordLogin] = useState(false);
   
   const { loginWithPassword, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
 
-  const handleAdminLogin = async (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
-    if (email !== 'admin@gmail.com' || password !== 'admin123') {
-      toast.error("Invalid Admin Credentials.");
-      return;
-    }
-
     setLoading(true);
     try {
-      await loginWithPassword(email, password);
-      toast.success("Welcome back, Administrator!");
+      let finalEmail = email;
+      if (email === 'admin') finalEmail = 'admin@gmail.com';
+      if (email === 'student') finalEmail = 'student@gmail.com';
+      
+      await loginWithPassword(finalEmail, password);
+      toast.success("Welcome back! Loading your profile...");
       navigate('/');
     } catch(err) {
-      toast.error(err.message || "Admin login failed.");
+      toast.error(err.message || "Login failed. Please check your credentials.");
     } finally {
       setLoading(false);
     }
@@ -58,7 +58,7 @@ export default function Login() {
         </div>
 
         <div className="login-modes">
-          {!isAdminMode ? (
+          {!showPasswordLogin ? (
             <div className="student-teacher-flow">
               <p className="mode-description">
                 Secure access for Students and Faculty members.
@@ -78,21 +78,27 @@ export default function Login() {
               </div>
 
               <button 
-                className="btn btn-link" 
-                onClick={() => setIsAdminMode(true)}
+                className="btn btn-primary" 
+                onClick={() => setShowPasswordLogin(true)}
+                style={{ width: '100%', marginBottom: '12px' }}
               >
-                Access System Administration
+                Login with Email & Password
               </button>
+
+              <div style={{ textAlign: 'center', marginTop: '16px', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                <p><b>Teacher:</b> admin / teacher123</p>
+                <p><b>Student:</b> student / student123</p>
+              </div>
             </div>
           ) : (
             <div className="admin-flow">
-              <h3>Administrator Login</h3>
-              <form onSubmit={handleAdminLogin} className="login-form">
+              <h3>Member Login</h3>
+              <form onSubmit={handleLogin} className="login-form">
                 <div className="input-group">
-                  <label>Admin ID</label>
+                  <label>Email / Username</label>
                   <input 
-                    type="email" 
-                    placeholder="admin@gmail.com" 
+                    type="text" 
+                    placeholder="e.g. admin or student" 
                     required 
                     className="input-field" 
                     value={email} 
@@ -100,7 +106,7 @@ export default function Login() {
                   />
                 </div>
                 <div className="input-group">
-                  <label>Encryption Key</label>
+                  <label>Password</label>
                   <input 
                     type="password" 
                     placeholder="••••••••" 
@@ -111,14 +117,14 @@ export default function Login() {
                   />
                 </div>
                 <button type="submit" className="btn btn-primary" disabled={loading}>
-                  {loading ? 'Validating...' : 'Unlock Dashboard'}
+                  {loading ? 'Authenticating...' : 'Sign In'}
                 </button>
                 <button 
                   type="button" 
                   className="btn btn-link" 
-                  onClick={() => setIsAdminMode(false)}
+                  onClick={() => setShowPasswordLogin(false)}
                 >
-                  Return to Member Access
+                  Back to Google Access
                 </button>
               </form>
             </div>
@@ -127,7 +133,7 @@ export default function Login() {
 
         <div className="login-footer">
           <p>Managed by Institute IT Department</p>
-          <p className="v-tag">v2.0.0-PROD</p>
+          <p className="v-tag">v2.1.0-PROD</p>
         </div>
       </div>
     </div>

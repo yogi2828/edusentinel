@@ -138,7 +138,7 @@ export const AdminStudents = () => {
   const { db, removeUser } = useDatabase();
   const { addUserToRegistry } = useAuth();
   
-  const [newStud, setNewStud] = useState({ name: '', email: '', roll: '', department: '' });
+  const [newStud, setNewStud] = useState({ name: '', email: '', roll: '', department: 'B.Tech CS' });
   const [submitting, setSubmitting] = useState(false);
   const [bulkLoading, setBulkLoading] = useState(false);
   const students = db.users?.filter(u => u.role === 'student') || [];
@@ -274,6 +274,7 @@ export const TeacherSubjects = () => {
   const globalStudents = getStudents();
   
   const [subjectName, setSubjectName] = useState('');
+  const [className, setClassName] = useState('B.Tech CS');
   const [selectedStudents, setSelectedStudents] = useState([]);
   const [submitting, setSubmitting] = useState(false);
 
@@ -287,7 +288,7 @@ export const TeacherSubjects = () => {
     if (selectedStudents.length === 0) return toast.error("Must assign at least one student!");
     setSubmitting(true);
     try {
-      await addSubject(currentUser.uid, subjectName, 'B.Tech CS', selectedStudents);
+      await addSubject(currentUser.uid, subjectName, className, selectedStudents);
       toast.success("Subject created with enrolled students!");
       setSubjectName('');
       setSelectedStudents([]);
@@ -306,6 +307,7 @@ export const TeacherSubjects = () => {
           <h3>New Subject</h3>
           <form style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '16px' }} onSubmit={handleAddSubject}>
             <input type="text" placeholder="Subject Name (e.g. Data Structures)" className="input-field" value={subjectName} onChange={e=>setSubjectName(e.target.value)} required/>
+            <input type="text" placeholder="Class (e.g. B.Tech CS)" className="input-field" value={className} onChange={e=>setClassName(e.target.value)} required/>
             <div style={{ border: '1px solid rgba(148, 163, 184, 0.2)', padding: '16px', borderRadius: 'var(--radius-md)', maxHeight: '200px', overflowY: 'auto' }}>
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '8px' }}>Select Students:</p>
               {globalStudents.map(st => (

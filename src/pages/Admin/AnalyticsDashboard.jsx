@@ -7,21 +7,26 @@ const COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4'
 export default function AnalyticsDashboard() {
   const { db, getActiveDefaultersList, getStudents, getTeachers } = useDatabase();
 
-  // Subject-wise average attendance
-  const subjectsData = db.subjects.map(sub => {
-    let totals = 0;
-    let press = 0;
+  // Subject-wise average attendance (grouped by name to avoid duplicates)
+  const subjectGroups = {};
+  db.subjects.forEach(sub => {
+    const name = sub.name || 'Unknown';
+    if (!subjectGroups[name]) subjectGroups[name] = { total: 0, present: 0 };
+    
     db.attendanceList.filter(rec => rec.subjectId === sub.id).forEach(r => {
       if (r.records) {
         Object.values(r.records).forEach(status => {
-          totals++;
-          if (status === 'present') press++;
+          subjectGroups[name].total++;
+          if (status === 'present') subjectGroups[name].present++;
         });
       }
     });
-    const avg = totals > 0 ? Math.round((press / totals) * 100) : 0;
-    return { name: sub.name?.length > 15 ? sub.name.slice(0, 15) + '..' : sub.name, value: avg };
   });
+
+  const subjectsData = Object.entries(subjectGroups).map(([name, stats]) => {
+    const avg = stats.total > 0 ? Math.round((stats.present / stats.total) * 100) : 0;
+    return { name: name.length > 15 ? name.slice(0, 15) + '..' : name, value: avg };
+  }).filter(d => d.value > 0);
 
   // Attendance trend by date (real data from Firestore)
   const dateMap = {};
@@ -91,15 +96,27 @@ export default function AnalyticsDashboard() {
 
       <div className="grid-cards" style={{ gridTemplateColumns: '1fr 1fr' }}>
         <div className="card">
-          <h3>Subject-wise Attendance (%)</h3>
+          <h3>Subject-wise Attendance Distribution</h3>
           <div style={{ height: '300px', marginTop: '24px' }}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={subjectsData.length > 0 ? subjectsData : [{ name: 'No Data', value: 0 }]}>
-                <XAxis dataKey="name" stroke="var(--text-secondary)" />
-                <YAxis stroke="var(--text-secondary)" domain={[0, 100]} />
-                <Tooltip cursor={{ fill: 'rgba(148, 163, 184, 0.1)' }} contentStyle={{ backgroundColor: 'var(--surface-color)', borderColor: 'rgba(148, 163, 184, 0.2)', color: 'var(--text-primary)' }} />
-                <Bar dataKey="value" fill="var(--primary)" radius={[4, 4, 0, 0]} />
-              </BarChart>
+              <PieChart>
+                <Pie 
+                  data={subjectsData.length > 0 ? subjectsData : [{ name: 'No Data', value: 1 }]} 
+                  cx="50%" 
+                  cy="50%" 
+                  innerRadius={60}
+                  outerRadius={80} 
+                  paddingAngle={5}
+                  dataKey="value" 
+                  label={({ name, value }) => `${name}: ${value}%`}
+                >
+                  {subjectsData.map((_, index) => (
+                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip />
+                <Legend />
+              </PieChart>
             </ResponsiveContainer>
           </div>
         </div>
