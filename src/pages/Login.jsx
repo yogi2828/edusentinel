@@ -22,6 +22,7 @@ export default function Login() {
       let finalEmail = email;
       if (email === 'admin') finalEmail = 'admin@gmail.com';
       if (email === 'student') finalEmail = 'student@gmail.com';
+      if (email === 'teacher') finalEmail = 'teacher@gmail.com';
       
       await loginWithPassword(finalEmail, password);
       toast.success("Welcome back! Loading your profile...");
@@ -86,7 +87,8 @@ export default function Login() {
               </button>
 
               <div style={{ textAlign: 'center', marginTop: '16px', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                <p><b>Teacher:</b> admin / teacher123</p>
+                <p><b>Administrator:</b> admin / admin123</p>
+                <p><b>Faculty:</b> teacher / teacher123</p>
                 <p><b>Student:</b> student / student123</p>
               </div>
             </div>

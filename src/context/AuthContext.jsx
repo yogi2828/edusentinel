@@ -1,13 +1,17 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { auth, db } from '../firebase/config';
+import { auth, db, firebaseConfig } from '../firebase/config';
 import {
   signInWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
   GoogleAuthProvider,
   signInWithPopup,
+  createUserWithEmailAndPassword,
+  signOut as signSecondaryOut,
+  getAuth as getSecondaryAuth,
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, serverTimestamp, collection, query, where, getDocs } from 'firebase/firestore';
+import { initializeApp, getApp, getApps } from 'firebase/app';
 
 const AuthContext = createContext();
 export const useAuth = () => useContext(AuthContext);
@@ -116,15 +120,51 @@ export const AuthProvider = ({ children }) => {
   const logout = () => signOut(auth);
 
   const addUserToRegistry = async (profileData) => {
-    // Admin creates a record with a clear ID or just adds to collection
-    // We add it to 'users' with a random ID or email-based ID. 
-    // The syncProfile logic will find it by email.
-    await setDoc(doc(collection(db, 'users')), {
-      ...profileData,
-      registeredBy: auth.currentUser?.email,
-      createdAt: serverTimestamp(),
-      isPreRegistered: true
-    });
+    // Determine default password based on role
+    const defaultPassword = profileData.role === 'teacher' ? 'teacher123' : 'student123';
+
+    // To create a user without signing out the current admin, we use a secondary Firebase App instance.
+    const secondaryAppName = 'SecondaryAuthApp';
+    let secondaryApp = getApps().find(app => app.name === secondaryAppName);
+    if (!secondaryApp) {
+      secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
+    }
+    const secondaryAuth = getSecondaryAuth(secondaryApp);
+
+    try {
+      // 1. Create the user in Firebase Authentication
+      const userCredential = await createUserWithEmailAndPassword(secondaryAuth, profileData.email, defaultPassword);
+      const newUid = userCredential.user.uid;
+
+      // Immediately sign out from secondary auth to keep it clean
+      await signSecondaryOut(secondaryAuth);
+
+      // 2. Create the user document in Firestore with the new UID
+      await setDoc(doc(db, 'users', newUid), {
+        ...profileData,
+        uid: newUid, // Ensure UID is explicitly stored
+        registeredBy: auth.currentUser?.email,
+        createdAt: serverTimestamp(),
+        isPreRegistered: true,
+        passwordHint: defaultPassword // For demo transparency
+      }, { merge: true });
+
+      return newUid;
+    } catch (err) {
+      // Handle "email already in use" by trying to update just the Firestore document if needed, 
+      // but usually we want to throw or handle it as an error if they are not in the registry.
+      if (err.code === 'auth/email-already-in-use') {
+         // If they already exist in Auth, we might still want to add them to Firestore registry if they are missing
+         await setDoc(doc(collection(db, 'users')), {
+            ...profileData,
+            registeredBy: auth.currentUser?.email,
+            createdAt: serverTimestamp(),
+            isPreRegistered: true
+          });
+      } else {
+        throw err;
+      }
+    }
   };
 
   return (
